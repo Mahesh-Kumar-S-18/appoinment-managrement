@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Book Appointment - MedConnect</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div id="navbar"></div>
+    <div class="container" style="max-width:900px">
+        <div class="page-header"><div><h1>Book Appointment</h1><p>Select a doctor, date, and time slot</p></div></div>
+        <div id="alert-container"></div>
+        <h3 style="margin-bottom:16px;color:var(--text-secondary)">Step 1: Choose a Doctor</h3>
+        <div class="doctors-grid" id="doctors-grid"><div class="text-center"><span class="spinner"></span> Loading doctors...</div></div>
+        <div id="step2" class="hidden">
+            <h3 style="margin-bottom:16px;color:var(--text-secondary)">Step 2: Select Date</h3>
+            <div class="form-group"><input type="date" id="appointment-date" class="form-control" style="max-width:300px"></div>
+        </div>
+        <div id="step3" class="hidden">
+            <h3 style="margin-bottom:16px;color:var(--text-secondary)">Step 3: Pick a Time Slot</h3>
+            <div class="slots-grid" id="slots-grid"></div>
+        </div>
+        <div id="step4" class="hidden" style="margin-top:32px">
+            <div class="card" style="max-width:500px">
+                <h3 style="margin-bottom:16px">Confirm Booking</h3>
+                <p id="confirm-details" style="color:var(--text-secondary);line-height:2"></p>
+                <button class="btn btn-primary btn-block mt-16" id="confirm-btn" onclick="confirmBooking()">✅ Confirm Appointment</button>
+            </div>
+        </div>
+    </div>
+    <footer class="footer"><p>&copy; 2024 MedConnect Hospital</p></footer>
+    <script src="/js/app.js"></script>
+    <script>
+        if (!requireAuth()) throw 'redirect';
+        renderNavbar('book');
+        let selectedDoctor = null, selectedDate = null, selectedSlot = null, doctorsData = [];
+
+        async function loadDoctors() {
+            try {
+                doctorsData = await api('/api/doctors');
+                if (doctorsData.length === 0) { document.getElementById('doctors-grid').innerHTML = '<div class="empty-state"><div class="empty-icon">👨‍⚕️</div><h3>No doctors available</h3></div>'; return; }
+                document.getElementById('doctors-grid').innerHTML = doctorsData.map(d => `
+                    <div class="doctor-card" id="doc-${d.id}" onclick="selectDoctor(${d.id})">
+                        <div class="doctor-avatar">${d.name.charAt(4) || d.name.charAt(0)}</div>
+                        <h3>${d.name}</h3><div class="designation">${d.designation}</div>
+                    </div>`).join('');
+            } catch(err) { showAlert('alert-container', err.message); }
+        }
+
+        function selectDoctor(id) {
+            selectedDoctor = doctorsData.find(d => d.id === id);
+            document.querySelectorAll('.doctor-card').forEach(c => c.classList.remove('selected'));
+            document.getElementById('doc-' + id).classList.add('selected');
+            document.getElementById('step2').classList.remove('hidden');
+            const today = new Date().toISOString().split('T')[0];
+            const dateInput = document.getElementById('appointment-date');
+            dateInput.min = today; dateInput.value = today;
+            selectedDate = today; loadSlots();
+        }
+
+        document.getElementById('appointment-date').addEventListener('change', (e) => {
+            selectedDate = e.target.value; selectedSlot = null;
+            document.getElementById('step4').classList.add('hidden');
+            if (selectedDate && selectedDoctor) loadSlots();
+        });
+
+        async function loadSlots() {
+            if (!selectedDoctor || !selectedDate) return;
+            document.getElementById('step3').classList.remove('hidden');
+            document.getElementById('slots-grid').innerHTML = '<span class="spinner"></span>';
+            try {
+                const slots = await api(`/api/appointments/slots?doctorId=${selectedDoctor.id}&date=${selectedDate}`);
+                const allSlots = await api('/api/appointments/all-slots');
+                document.getElementById('slots-grid').innerHTML = allSlots.map(s => {
+                    const available = slots.includes(s);
+                    return `<button class="slot-btn ${available?'':'booked'}" onclick="${available?`selectSlot('${s}',this)`:''}" ${available?'':'disabled'}>${s}</button>`;
+                }).join('');
+            } catch(err) { showAlert('alert-container', err.message); }
+        }
+
+        function selectSlot(slot, el) {
+            selectedSlot = slot;
+            document.querySelectorAll('.slot-btn').forEach(b => b.classList.remove('selected'));
+            el.classList.add('selected');
+            document.getElementById('step4').classList.remove('hidden');
+            document.getElementById('confirm-details').innerHTML = `<strong>Doctor:</strong> ${selectedDoctor.name} (${selectedDoctor.designation})<br><strong>Date:</strong> ${selectedDate}<br><strong>Time:</strong> ${selectedSlot}`;
+        }
+
+        async function confirmBooking() {
+            const btn = document.getElementById('confirm-btn');
+            btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Booking...';
+            try {
+                await api('/api/appointments/book', { method:'POST', body: JSON.stringify({ doctorId: selectedDoctor.id, date: selectedDate, timeSlot: selectedSlot }) });
+                showAlert('alert-container','Appointment booked successfully! Redirecting...','success');
+                setTimeout(() => { window.location.href = '/dashboard.html'; }, 1500);
+            } catch(err) { showAlert('alert-container', err.message); btn.disabled=false; btn.textContent='✅ Confirm Appointment'; }
+        }
+        loadDoctors();
+    </script>
+</body>
+</html>

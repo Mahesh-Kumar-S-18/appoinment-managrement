@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: hospital-portal
+    env: docker
+    dockerfilePath: ./Dockerfile
+    region: ohio
+    plan: free
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true

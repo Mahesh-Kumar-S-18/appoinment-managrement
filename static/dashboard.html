@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - MedConnect</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div id="navbar"></div>
+    <div class="container">
+        <div class="page-header">
+            <div><h1>My Appointments</h1><p>View and track all your booked appointments</p></div>
+            <a href="/book-appointment.html" class="btn btn-primary" id="book-new-btn">+ Book New</a>
+        </div>
+        <div class="stats-grid" id="stats-grid"></div>
+        <div id="alert-container"></div>
+        <div id="appointments-container"><div class="text-center mt-24"><span class="spinner"></span> Loading...</div></div>
+    </div>
+    <footer class="footer"><p>&copy; 2024 MedConnect Hospital</p></footer>
+    <script src="/js/app.js"></script>
+    <script>
+        if (!requireAuth()) throw 'redirect';
+        if (isAdmin()) { window.location.href = '/admin.html'; throw 'redirect'; }
+        renderNavbar('dashboard');
+
+        async function loadDashboard() {
+            try {
+                const appointments = await api('/api/appointments');
+                const total = appointments.length;
+                const booked = appointments.filter(a => a.status === 'BOOKED').length;
+                const completed = appointments.filter(a => a.status === 'COMPLETED').length;
+                document.getElementById('stats-grid').innerHTML = `
+                    <div class="stat-card"><div class="stat-icon">📋</div><div class="stat-value">${total}</div><div class="stat-label">Total</div></div>
+                    <div class="stat-card"><div class="stat-icon">📅</div><div class="stat-value">${booked}</div><div class="stat-label">Upcoming</div></div>
+                    <div class="stat-card"><div class="stat-icon">✅</div><div class="stat-value">${completed}</div><div class="stat-label">Completed</div></div>`;
+                if (total === 0) {
+                    document.getElementById('appointments-container').innerHTML = `<div class="empty-state"><div class="empty-icon">📭</div><h3>No Appointments Yet</h3><p>Book your first appointment!</p><a href="/book-appointment.html" class="btn btn-primary mt-16">Book Appointment</a></div>`;
+                    return;
+                }
+                let rows = appointments.map(a => `<tr><td>${a.doctorName}</td><td>${a.doctorDesignation}</td><td>${a.date}</td><td>${a.timeSlot}</td><td><span class="badge badge-${a.status.toLowerCase()}">${a.status}</span></td></tr>`).join('');
+                document.getElementById('appointments-container').innerHTML = `<div class="table-wrapper"><table><thead><tr><th>Doctor</th><th>Designation</th><th>Date</th><th>Time Slot</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+            } catch(err) { showAlert('alert-container', err.message); document.getElementById('appointments-container').innerHTML=''; }
+        }
+        loadDashboard();
+    </script>
+</body>
+</html>

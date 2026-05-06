@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Panel - MedConnect</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div id="navbar"></div>
+    <div class="container">
+        <div class="page-header"><div><h1>Admin Panel</h1><p>Manage doctors and view all appointments</p></div></div>
+        <div class="stats-grid" id="stats-grid"></div>
+        <div id="alert-container"></div>
+        <div class="tabs">
+            <button class="tab-btn active" onclick="switchTab('doctors',this)">👨‍⚕️ Doctors</button>
+            <button class="tab-btn" onclick="switchTab('appointments',this)">📅 Appointments</button>
+        </div>
+        <div class="tab-content active" id="tab-doctors">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">
+                <h3 style="color:var(--text-secondary)">All Doctors</h3>
+                <button class="btn btn-primary btn-sm" onclick="openDoctorModal()">+ Add Doctor</button>
+            </div>
+            <div id="doctors-container"><div class="text-center"><span class="spinner"></span></div></div>
+        </div>
+        <div class="tab-content" id="tab-appointments">
+            <h3 style="color:var(--text-secondary);margin-bottom:20px">All Appointments</h3>
+            <div id="appointments-container"><div class="text-center"><span class="spinner"></span></div></div>
+        </div>
+    </div>
+    <div class="modal-overlay" id="doctorModal">
+        <div class="modal">
+            <div class="modal-header"><h2 id="modal-title">Add Doctor</h2><button class="modal-close" onclick="closeModal()">&times;</button></div>
+            <div id="modal-alert"></div>
+            <form id="doctorForm">
+                <input type="hidden" id="doctor-id">
+                <div class="form-group"><label for="doctor-name">Doctor Name</label><input type="text" id="doctor-name" class="form-control" placeholder="Dr. John Smith" required></div>
+                <div class="form-group"><label for="doctor-designation">Designation</label>
+                    <select id="doctor-designation" class="form-control" required>
+                        <option value="">Select designation</option>
+                        <option value="CEO">CEO</option><option value="CFO">CFO</option><option value="CMO">CMO</option><option value="VP">VP</option><option value="Manager">Manager</option>
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary btn-block" id="doctor-submit-btn">Save Doctor</button>
+            </form>
+        </div>
+    </div>
+    <footer class="footer"><p>&copy; 2024 MedConnect Hospital</p></footer>
+    <script src="/js/app.js"></script>
+    <script>
+        if (!requireAdmin()) throw 'redirect';
+        renderNavbar('admin');
+        let allDoctors = [], allAppointments = [];
+
+        function switchTab(tab, btn) {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            btn.classList.add('active');
+            document.getElementById('tab-' + tab).classList.add('active');
+        }
+
+        async function loadData() {
+            try {
+                allDoctors = await api('/api/doctors');
+                allAppointments = await api('/api/appointments');
+                renderStats(); renderDoctors(); renderAppointments();
+            } catch(err) { showAlert('alert-container', err.message); }
+        }
+
+        function renderStats() {
+            const today = new Date().toISOString().split('T')[0];
+            const todayAppts = allAppointments.filter(a => a.date === today).length;
+            document.getElementById('stats-grid').innerHTML = `
+                <div class="stat-card"><div class="stat-icon">👨‍⚕️</div><div class="stat-value">${allDoctors.length}</div><div class="stat-label">Doctors</div></div>
+                <div class="stat-card"><div class="stat-icon">📋</div><div class="stat-value">${allAppointments.length}</div><div class="stat-label">Total Appts</div></div>
+                <div class="stat-card"><div class="stat-icon">📅</div><div class="stat-value">${todayAppts}</div><div class="stat-label">Today</div></div>
+                <div class="stat-card"><div class="stat-icon">🔒</div><div class="stat-value">20</div><div class="stat-label">Max / Day</div></div>`;
+        }
+
+        function renderDoctors() {
+            if (allDoctors.length === 0) { document.getElementById('doctors-container').innerHTML = '<div class="empty-state"><div class="empty-icon">👨‍⚕️</div><h3>No doctors</h3></div>'; return; }
+            let rows = allDoctors.map(d => `<tr><td>${d.id}</td><td>${d.name}</td><td>${d.designation}</td><td><button class="btn btn-secondary btn-sm" onclick="editDoctor(${d.id})">Edit</button> <button class="btn btn-danger btn-sm" onclick="deleteDoctor(${d.id})">Delete</button></td></tr>`).join('');
+            document.getElementById('doctors-container').innerHTML = `<div class="table-wrapper"><table><thead><tr><th>ID</th><th>Name</th><th>Designation</th><th>Actions</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+        }
+
+        function renderAppointments() {
+            if (allAppointments.length === 0) { document.getElementById('appointments-container').innerHTML = '<div class="empty-state"><div class="empty-icon">📭</div><h3>No appointments</h3></div>'; return; }
+            let rows = allAppointments.map(a => `<tr><td>${a.patientName}</td><td>${a.doctorName}</td><td>${a.doctorDesignation}</td><td>${a.date}</td><td>${a.timeSlot}</td><td><span class="badge badge-${a.status.toLowerCase()}">${a.status}</span></td></tr>`).join('');
+            document.getElementById('appointments-container').innerHTML = `<div class="table-wrapper"><table><thead><tr><th>Patient</th><th>Doctor</th><th>Designation</th><th>Date</th><th>Time</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+        }
+
+        function openDoctorModal(doc=null) {
+            document.getElementById('modal-title').textContent = doc ? 'Edit Doctor' : 'Add Doctor';
+            document.getElementById('doctor-id').value = doc ? doc.id : '';
+            document.getElementById('doctor-name').value = doc ? doc.name : '';
+            document.getElementById('doctor-designation').value = doc ? doc.designation : '';
+            document.getElementById('modal-alert').innerHTML = '';
+            document.getElementById('doctorModal').classList.add('active');
+        }
+        function closeModal() { document.getElementById('doctorModal').classList.remove('active'); }
+        function editDoctor(id) { const doc = allDoctors.find(d => d.id === id); if (doc) openDoctorModal(doc); }
+
+        async function deleteDoctor(id) {
+            if (!confirm('Delete this doctor?')) return;
+            try { await api('/api/doctors/'+id,{method:'DELETE'}); showAlert('alert-container','Doctor deleted','success'); loadData(); }
+            catch(err) { showAlert('alert-container', err.message); }
+        }
+
+        document.getElementById('doctorForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('doctor-id').value;
+            const body = JSON.stringify({ name: document.getElementById('doctor-name').value, designation: document.getElementById('doctor-designation').value });
+            try {
+                if (id) await api('/api/doctors/'+id, {method:'PUT',body});
+                else await api('/api/doctors', {method:'POST',body});
+                closeModal(); showAlert('alert-container','Doctor saved successfully','success'); loadData();
+            } catch(err) { showAlert('modal-alert', err.message); }
+        });
+        loadData();
+    </script>
+</body>
+</html>

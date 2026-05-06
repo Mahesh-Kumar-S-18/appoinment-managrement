@@ -43,11 +43,12 @@ app.include_router(appointments.router)
 
 # ---- Serve Static Frontend Files ----
 static_dir = os.path.join(os.path.dirname(__file__), "..", "static")
+
 if os.path.exists(static_dir):
+
     app.mount("/css", StaticFiles(directory=os.path.join(static_dir, "css")), name="css")
     app.mount("/js", StaticFiles(directory=os.path.join(static_dir, "js")), name="js")
 
-    # Serve HTML pages
     @app.get("/", include_in_schema=False)
     async def serve_index():
         return FileResponse(os.path.join(static_dir, "index.html"))
@@ -55,6 +56,16 @@ if os.path.exists(static_dir):
     @app.get("/{page}.html", include_in_schema=False)
     async def serve_page(page: str):
         file_path = os.path.join(static_dir, f"{page}.html")
+
         if os.path.exists(file_path):
             return FileResponse(file_path)
+
         return FileResponse(os.path.join(static_dir, "index.html"))
+
+else:
+
+    @app.get("/")
+    async def home():
+        return {
+            "message": "Hospital Appointment API Running Successfully"
+        }
